@@ -1,526 +1,278 @@
 "use client";
+import { useState, useRef, useEffect } from "react";
 
-import { useState, useEffect, useRef } from "react";
-
-type Step = "phone" | "otp" | "review" | "thankyou";
-
-const RATING_LABELS = ["", "Poor", "Below Average", "Average", "Good", "Excellent"];
-const OTP_LENGTH = 6;
-
-export default function LoginPage() {
-  const [step, setStep] = useState<Step>("phone");
+export default function Fast2SMSLogin() {
+  const [step, setStep] = useState(0); // 0: Phone, 1: OTP, 2: Review, 3: Success
   const [phone, setPhone] = useState("");
-  const [otp, setOtp] = useState<string[]>(Array(OTP_LENGTH).fill(""));
+  const [otp, setOtp] = useState(["", "", "", "", "", ""]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState(false);
-  const [timer, setTimer] = useState(0);
-  const [wrongAttempt, setWrongAttempt] = useState(0);
+  const [successAnim, setSuccessAnim] = useState(false);
   const [rating, setRating] = useState(0);
-  const [review, setReview] = useState("");
+  const [feedback, setFeedback] = useState("");
   const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
 
-  useEffect(() => {
-    if (timer > 0) {
-      const interval = setInterval(() => setTimer(timer - 1), 1000);
-      return () => clearInterval(interval);
-    }
-  }, [timer]);
-
-  const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = e.target.value.replace(/\D/g, "").slice(0, 10);
-    setPhone(value);
+  const handleSendOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
     setError("");
+    if (phone.length !== 10) return setError("Enter a valid 10-digit number.");
+
+    setLoading(true);
+    try {
+      const res = await fetch("/api/send-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setStep(1);
+        setTimeout(() => otpRefs.current[0]?.focus(), 100);
+      } else {
+        setError(data.error);
+      }
+    } catch {
+      setError("Failed to reach server.");
+    }
+    setLoading(false);
   };
 
-  const handleOtpChange = (index: number, value: string) => {
-    if (value.length > 1) return;
+  const handleOtpChange = (index: number, val: string) => {
+    if (!/^[0-9]*$/.test(val)) return;
     const newOtp = [...otp];
-    newOtp[index] = value;
+    newOtp[index] = val;
     setOtp(newOtp);
-    setError("");
 
-    if (value && index < OTP_LENGTH - 1) {
+    if (val !== "" && index < 5) {
       otpRefs.current[index + 1]?.focus();
     }
   };
 
-  const handleOtpKeyDown = (
-    index: number,
-    e: React.KeyboardEvent<HTMLInputElement>
-  ) => {
+  const handleOtpKeyDown = (index: number, e: React.KeyboardEvent) => {
     if (e.key === "Backspace" && !otp[index] && index > 0) {
       otpRefs.current[index - 1]?.focus();
     }
   };
 
-  const handleOtpPaste = (e: React.ClipboardEvent) => {
-    e.preventDefault();
-    const pasted = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, OTP_LENGTH);
-    const newOtp = Array(OTP_LENGTH).fill("");
-    pasted.split("").forEach((char, i) => {
-      newOtp[i] = char;
-    });
-    setOtp(newOtp);
-    otpRefs.current[Math.min(pasted.length, OTP_LENGTH - 1)]?.focus();
-  };
+  const verifyOtp = async () => {
+    const code = otp.join("");
+    if (code.length !== 6) return;
 
-  const requestOTP = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError("");
     setLoading(true);
+    setError("");
 
     try {
-      const response = await fetch("/api/send-otp", {
+      const res = await fetch("/api/verify-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone }),
+        body: JSON.stringify({ phone, otp: code }),
       });
+      const data = await res.json();
 
-      const data = await response.json();
-
-      if (!data.success) {
-        throw new Error(data.error || "Failed to send OTP");
+      if (data.success) {
+        setSuccessAnim(true);
+        setTimeout(() => setStep(2), 2000);
+      } else {
+        setOtp(["", "", "", "", "", ""]);
+        setError("Invalid OTP. Try again.");
+        setTimeout(() => setError(""), 2000);
+        otpRefs.current[0]?.focus();
       }
-
-      setStep("otp");
-      setTimer(60);
-    } catch (err: any) {
-      setError(err.message || "Failed to send OTP");
-    } finally {
-      setLoading(false);
+    } catch {
+      setError("Verification failed.");
     }
+    setLoading(false);
   };
 
-  const verifyOTP = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError("");
-    setLoading(true);
-
-    try {
-      const otpString = otp.join("");
-
-      const response = await fetch("/api/verify-otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone, otp: otpString }),
-      });
-
-      const data = await response.json();
-
-      if (!data.success) {
-        throw new Error(data.error || "Invalid OTP");
-      }
-
-      setSuccess(true);
-      setWrongAttempt(0);
-      setTimeout(() => {
-        setStep("review");
-        setSuccess(false);
-      }, 1200);
-    } catch (err: any) {
-      setWrongAttempt((prev) => prev + 1);
-      setOtp(Array(OTP_LENGTH).fill(""));
-      setError(err.message || "Wrong OTP. Please try again.");
-      otpRefs.current[0]?.focus();
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const resendOTP = async () => {
-    setOtp(Array(OTP_LENGTH).fill(""));
-    setError("");
-    setLoading(true);
-
-    try {
-      const response = await fetch("/api/send-otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone }),
-      });
-
-      const data = await response.json();
-      if (!data.success) throw new Error(data.error);
-
-      setTimer(60);
-    } catch (err: any) {
-      setError(err.message || "Failed to resend OTP");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const submitReview = () => {
-    if (rating === 0) {
-      setError("Please select a star rating");
-      return;
-    }
-    setStep("thankyou");
-  };
-
-  const getRatingEmoji = () => {
-    if (rating >= 4) return "🎉";
-    if (rating === 3) return "😊";
-    if (rating >= 1) return "🙂";
-    return "";
-  };
-
-  const getCustomMessage = () => {
-    if (rating >= 4) {
-      return "We are delighted by your feedback! Thank you for choosing us.";
-    }
-    if (rating === 3) {
-      return "Thank you for your feedback. We will work on improving!";
-    }
-    return "We are sorry your experience was not ideal. Our team will reach out to you soon.";
-  };
-
-  const stepNumber = (s: Step) =>
-    s === "phone" ? 1 : s === "otp" ? 2 : s === "review" ? 3 : 4;
-
-  const currentStepNum = stepNumber(step);
+  useEffect(() => {
+    if (otp.join("").length === 6 && step === 1) verifyOtp();
+  }, [otp]);
 
   return (
-    <>
-      <div className="bg-animation">
-        <div className="bg-circle"></div>
-        <div className="bg-circle"></div>
-        <div className="bg-circle"></div>
-        <div className="bg-circle"></div>
+    <div className="min-h-screen relative flex items-center justify-center font-sans text-white">
+      <div className="bubbles-container">
+        <div className="bubble"></div>
+        <div className="bubble"></div>
+        <div className="bubble"></div>
+        <div className="bubble"></div>
+        <div className="bubble"></div>
       </div>
 
-      <div className="main-container">
-        <div className="card">
-          <div className="header">
-            <div className="logo-badge">
-              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"
-                />
-              </svg>
-            </div>
-            <h1 className="title">
-              {step === "phone" && "Quick Login"}
-              {step === "otp" && "Verify OTP"}
-              {step === "review" && "Your Feedback"}
-              {step === "thankyou" && "Thank You!"}
-            </h1>
-            <p className="subtitle">
-              {step === "phone" && "Enter your mobile number to continue"}
-              {step === "otp" && `Code sent to +91 ${phone}`}
-              {step === "review" && "Tell us about your experience"}
-              {step === "thankyou" && "See you again soon!"}
-            </p>
-            <span className="badge">Fast2SMS OTP</span>
-          </div>
+      <div className="w-full max-w-md p-8 bg-white/10 backdrop-blur-xl border border-white/20 rounded-3xl shadow-2xl relative z-10 transition-all duration-500">
 
-          {step !== "thankyou" && (
-            <div className="steps-bar">
-              {[1, 2, 3].map((num) => (
-                <div key={num} className="step-chip">
-                  <div
-                    className={`step-num ${
-                      currentStepNum === num ? "active" : ""
-                    } ${currentStepNum > num ? "completed" : ""}`}
-                  >
-                    {currentStepNum > num ? "✓" : num}
-                  </div>
-                  <span
-                    className={`step-label ${
-                      currentStepNum === num ? "active" : ""
-                    }`}
-                  >
-                    {num === 1 ? "Phone" : num === 2 ? "OTP" : "Review"}
-                  </span>
-                  {num < 3 && (
-                    <div
-                      className={`step-line ${
-                        currentStepNum > num ? "completed" : ""
-                      }`}
-                    ></div>
-                  )}
-                </div>
+        <div className="flex justify-center space-x-2 mb-8">
+          {[0, 1, 2].map((i) => (
+            <div
+              key={i}
+              className={`h-1.5 w-12 rounded-full transition-colors duration-300 ${
+                step >= i ? "bg-white" : "bg-white/20"
+              }`}
+            />
+          ))}
+        </div>
+
+        {step === 0 && (
+          <form
+            onSubmit={handleSendOtp}
+            className="animate-bounce-in flex flex-col items-center"
+          >
+            <h1 className="text-3xl font-bold mb-2 tracking-tight">
+              Deepu Siva Private Limited
+            </h1>
+            <p className="text-white/80 mb-8 text-center text-sm">
+              Enter your registered mobile number to access the portal.
+            </p>
+
+            <div className="w-full relative glow-effect rounded-xl transition-all duration-300 transform focus-within:scale-105">
+              <span className="absolute left-4 top-4 text-white/60 font-semibold">
+                +91
+              </span>
+              <input
+                type="tel"
+                maxLength={10}
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="Mobile Number"
+                className="w-full bg-white/10 border border-white/30 rounded-xl py-4 pl-14 pr-4 text-white placeholder-white/40 focus:outline-none focus:bg-white/20 transition-all font-medium tracking-wider"
+              />
+            </div>
+
+            {error && (
+              <p className="text-red-300 mt-4 text-sm font-medium animate-pop">
+                {error}
+              </p>
+            )}
+
+            <button
+              disabled={loading}
+              className="w-full mt-8 bg-white text-orange-500 font-bold py-4 rounded-xl shadow-lg hover:bg-gray-100 hover:scale-105 transition-all active:scale-95 disabled:opacity-50"
+            >
+              {loading ? "Sending..." : "Continue"}
+            </button>
+          </form>
+        )}
+
+        {step === 1 && (
+          <div
+            className={`flex flex-col items-center ${
+              error ? "animate-shake" : "animate-bounce-in"
+            }`}
+          >
+            <h1 className="text-3xl font-bold mb-2">Verify Identity</h1>
+            <p className="text-white/80 mb-8 text-sm">
+              Code sent to +91 {phone}
+            </p>
+
+            <div className="flex space-x-3 mb-6">
+              {otp.map((digit, idx) => (
+                <input
+                  key={idx}
+                  ref={(el) => {
+                    otpRefs.current[idx] = el;
+                  }}
+                  type="text"
+                  maxLength={1}
+                  value={digit}
+                  onChange={(e) => handleOtpChange(idx, e.target.value)}
+                  onKeyDown={(e) => handleOtpKeyDown(idx, e)}
+                  className={`w-12 h-14 text-center text-2xl font-bold bg-white/10 border-2 rounded-xl focus:outline-none transition-all duration-300 transform focus:-translate-y-2
+                    ${digit ? "border-white animate-pop" : "border-white/30"}
+                    ${
+                      successAnim
+                        ? "glow-success"
+                        : "focus:border-white focus:bg-white/20"
+                    }
+                    ${
+                      error
+                        ? "border-red-400 bg-red-400/20 shadow-[0_0_15px_rgba(248,113,113,0.6)]"
+                        : ""
+                    }
+                  `}
+                />
               ))}
             </div>
-          )}
 
-          {/* STEP 1: Phone */}
-          {step === "phone" && (
-            <form
-              onSubmit={requestOTP}
-              className="steps-animation"
+            {error && (
+              <div className="flex items-center text-red-200 font-semibold mb-4 drop-shadow-md">
+                <span className="mr-2 text-xl">✗</span> {error}
+              </div>
+            )}
+
+            {successAnim && (
+              <div className="flex items-center text-green-300 font-bold mb-4 drop-shadow-md animate-pop">
+                <span className="mr-2 text-xl">✓</span> OTP verified! Logging
+                in...
+              </div>
+            )}
+
+            <button
+              onClick={() => setStep(0)}
+              className="text-white/60 text-sm hover:text-white transition-colors underline underline-offset-4 mt-4"
             >
-              <div className="input-group">
-                <label className="input-label">Mobile Number</label>
-                <div className="phone-input-wrap">
-                  <div className="country-code">+91</div>
-                  <input
-                    type="tel"
-                    value={phone}
-                    onChange={handlePhoneChange}
-                    placeholder="Enter 10-digit number"
-                    className="phone-input"
-                    required
-                  />
-                </div>
-              </div>
+              Change Number
+            </button>
+          </div>
+        )}
 
-              <button
-                type="submit"
-                disabled={loading || phone.length !== 10}
-                className="btn btn-primary"
-              >
-                <span className="btn-content">
-                  {loading ? (
-                    <>
-                      <span className="spinner"></span>
-                      Sending...
-                    </>
-                  ) : (
-                    <>
-                      <svg
-                        width="20"
-                        height="20"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"
-                        />
-                      </svg>
-                      Send OTP
-                    </>
-                  )}
-                </span>
-              </button>
+        {step === 2 && (
+          <div className="animate-bounce-in flex flex-col items-center w-full">
+            <h1 className="text-3xl font-bold mb-2">Welcome!</h1>
+            <p className="text-white/80 mb-8 text-center text-sm">
+              How was your login experience today?
+            </p>
 
-              <p className="phone-hint">
-                We'll send a <strong>6-digit</strong> OTP to verify your number
-              </p>
-            </form>
-          )}
+            <div className="flex space-x-2 mb-8">
+              {[1, 2, 3, 4, 5].map((star) => (
+                <button
+                  key={star}
+                  onClick={() => setRating(star)}
+                  className={`text-4xl transition-all duration-300 ${
+                    rating >= star
+                      ? "text-yellow-400 scale-125 rotate-12 drop-shadow-[0_0_10px_rgba(250,204,21,0.8)]"
+                      : "text-white/30 hover:text-white/50 hover:scale-110"
+                  }`}
+                >
+                  ★
+                </button>
+              ))}
+            </div>
 
-          {/* STEP 2: OTP */}
-          {step === "otp" && (
-            <form
-              onSubmit={verifyOTP}
-              className="steps-animation"
+            <textarea
+              value={feedback}
+              onChange={(e) => setFeedback(e.target.value)}
+              placeholder="Any expectations or feedback for the Deepu Siva team?"
+              className="w-full bg-white/10 border border-white/30 rounded-xl p-4 text-sm text-white placeholder-white/40 focus:outline-none focus:bg-white/20 transition-all min-h-[100px] mb-6 glow-effect"
+            />
+
+            <button
+              onClick={() => setStep(3)}
+              disabled={!rating}
+              className="w-full bg-white text-orange-500 font-bold py-4 rounded-xl shadow-lg hover:bg-gray-100 hover:scale-105 transition-all disabled:opacity-50 disabled:hover:scale-100"
             >
-              <div className="input-group">
-                <label className="input-label">Enter OTP</label>
-                <div className="otp-row">
-                  {otp.map((digit, index) => (
-                    <input
-                      key={index}
-                      ref={(el) => {
-                        otpRefs.current[index] = el;
-                      }}
-                      type="tel"
-                      maxLength={1}
-                      value={digit}
-                      onChange={(e) => handleOtpChange(index, e.target.value)}
-                      onKeyDown={(e) => handleOtpKeyDown(index, e)}
-                      onPaste={index === 0 ? handleOtpPaste : undefined}
-                      className={`otp-box ${digit ? "filled" : ""} ${
-                        wrongAttempt > 0 && error ? "error" : ""
-                      }`}
-                    />
-                  ))}
-                </div>
-                <p className="phone-hint">
-                  Code sent to <strong>+91 {phone}</strong>
-                </p>
-              </div>
+              Submit Feedback
+            </button>
+          </div>
+        )}
 
-              {success && (
-                <div
-                  className="message success"
-                  style={{ animation: "correctGlow 0.8s ease" }}
-                >
-                  ✓ OTP verified! Logging in...
-                </div>
-              )}
-
-              {error && (
-                <div
-                  className="message error"
-                  style={{ animation: "wrongGlow 0.8s ease" }}
-                >
-                  ✗ {error}
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={loading || otp.some((d) => !d)}
-                className="btn btn-verify"
-              >
-                <span className="btn-content">
-                  {loading ? (
-                    <>
-                      <span className="spinner"></span>
-                      Verifying...
-                    </>
-                  ) : (
-                    <>
-                      <svg
-                        width="20"
-                        height="20"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M5 13l4 4L19 7"
-                        />
-                      </svg>
-                      Verify OTP
-                    </>
-                  )}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setStep("phone");
-                  setOtp(Array(OTP_LENGTH).fill(""));
-                  setError("");
-                }}
-                className="btn btn-ghost"
-              >
-                Change Number
-              </button>
-
-              <div className="resend-row">
-                {timer > 0 ? (
-                  <span>
-                    Resend OTP in <span className="timer">{timer}s</span>
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={resendOTP}
-                    disabled={loading}
-                    className="resend-btn"
-                  >
-                    {loading ? "Sending..." : "Resend OTP"}
-                  </button>
-                )}
-              </div>
-            </form>
-          )}
-
-          {/* STEP 3: Review */}
-          {step === "review" && (
-            <div className="review-section">
-              <h3 className="review-title">
-                How was your experience? {getRatingEmoji()}
-              </h3>
-              <p className="review-sub">
-                Your feedback helps us improve
-              </p>
-
-              <div className="stars">
-                {[1, 2, 3, 4, 5].map((star) => (
-                  <button
-                    key={star}
-                    type="button"
-                    onClick={() => {
-                      setRating(star);
-                      setError("");
-                    }}
-                    className={`star ${star <= rating ? "selected" : ""}`}
-                    style={{ animationDelay: `${star * 0.1}s` }}
-                  >
-                    <svg viewBox="0 0 24 24">
-                      <path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z" />
-                    </svg>
-                  </button>
-                ))}
-              </div>
-
-              <p className="rating-label">
-                {rating > 0 ? RATING_LABELS[rating] : "Tap a star to rate"}
-              </p>
-
-              <div className="input-group">
-                <label className="input-label">Tell us about your expectations</label>
-                <textarea
-                  value={review}
-                  onChange={(e) => setReview(e.target.value)}
-                  placeholder="Share your thoughts, what did you expect?"
-                  className="review-textarea"
-                />
-              </div>
-
-              {error && <div className="message error">{error}</div>}
-
-              <button
-                type="button"
-                onClick={submitReview}
-                className="btn btn-primary"
-              >
-                Submit Review
-              </button>
+        {step === 3 && (
+          <div className="animate-bounce-in flex flex-col items-center text-center">
+            <div className="w-24 h-24 bg-white rounded-full flex items-center justify-center mb-6 shadow-[0_0_30px_rgba(255,255,255,0.5)]">
+              <span className="text-orange-500 text-5xl">🎉</span>
             </div>
-          )}
-
-          {/* STEP 4: Thank You */}
-          {step === "thankyou" && (
-            <div className="thankyou-section">
-              <div className="confetti-emoji">🎊</div>
-              <h2 className="thankyou-title">Thank You!</h2>
-              <p className="thankyou-text">
-                You have successfully logged in and shared your valuable feedback.
+            <h1 className="text-3xl font-bold mb-4">Thank You!</h1>
+            <p className="text-white/90 font-medium">
+              {rating >= 4
+                ? "We are thrilled you had a great experience with our new portal."
+                : "Thank you for the feedback, we will keep improving."}
+            </p>
+            {feedback && (
+              <p className="text-white/60 text-sm mt-4 italic">
+                &ldquo;{feedback}&rdquo;
               </p>
-
-              <div className="thankyou-card">
-                <p className="thankyou-msg">{getCustomMessage()}</p>
-                <p className="thankyou-quote">
-                  &ldquo;{review.trim() || "No additional comments provided"}&rdquo;
-                </p>
-              </div>
-
-              <div className="thankyou-card" style={{ marginTop: "12px" }}>
-                <p className="thankyou-msg">
-                  {rating >= 4
-                    ? `You rated us ${rating} ⭐ — We're thrilled!`
-                    : rating === 3
-                    ? `You rated us ${rating} ⭐ — We'll do better!`
-                    : `You rated us ${rating} ⭐ — We appreciate your honesty.`}
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setStep("phone");
-                  setPhone("");
-                  setOtp(Array(OTP_LENGTH).fill(""));
-                  setRating(0);
-                  setReview("");
-                  setError("");
-                }}
-                className="logout-btn"
-              >
-                Logout & Start Over
-              </button>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        )}
       </div>
-    </>
+    </div>
   );
 }

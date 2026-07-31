@@ -16,67 +16,42 @@ export async function POST(request: Request) {
     }
 
     const cleanPhone = phone.replace(/\D/g, "").slice(-10);
-    const provider = process.env.ACTIVE_SMS_PROVIDER || "mock";
+    const apiKey = process.env.FAST2SMS_API_KEY;
 
-    switch (provider) {
-      case "fast2sms": {
-        const apiKey = process.env.FAST2SMS_API_KEY;
-        if (!apiKey) {
-          throw new Error("Fast2SMS API key missing in Vercel");
-        }
+    if (!apiKey) {
+      throw new Error("Fast2SMS API Key is missing in Vercel settings");
+    }
 
-        const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
 
-        const f2sResponse = await fetch(
-          "https://www.fast2sms.com/dev/bulkV2",
-          {
-            method: "POST",
-            headers: {
-              authorization: apiKey,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              route: "otp",
-              variables_values: otp,
-              numbers: cleanPhone,
-            }),
-          }
-        );
+    const f2sResponse = await fetch("https://www.fast2sms.com/dev/bulkV2", {
+      method: "POST",
+      headers: {
+        authorization: apiKey,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        route: "otp",
+        variables_values: otpCode,
+        numbers: cleanPhone,
+      }),
+    });
 
-        const f2sData = await f2sResponse.json();
+    const f2sData = await f2sResponse.json();
 
-        if (!f2sData.return) {
-          throw new Error(f2sData.message || "Fast2SMS API failed");
-        }
-
-        (global as any).otpStore[cleanPhone] = {
-          otp,
-          expiry: Date.now() + 5 * 60 * 1000,
-        };
-
-        return NextResponse.json({
-          success: true,
-          message: "OTP sent successfully",
-        });
-      }
-
-      case "mock":
-      default: {
-        (global as any).otpStore[cleanPhone] = {
-          otp: "123456",
-          expiry: Date.now() + 5 * 60 * 1000,
-        };
-
-        return NextResponse.json({
-          success: true,
-          message: "Mock OTP sent",
-        });
-      }
+    if (f2sData.return === true) {
+      (global as any).otpStore[cleanPhone] = otpCode;
+      return NextResponse.json({
+        success: true,
+        message: "OTP sent via Fast2SMS",
+      });
+    } else {
+      throw new Error(f2sData.message || "Failed to send Fast2SMS OTP");
     }
   } catch (error: any) {
     console.error("[send-otp Error]:", error.message || error);
     return NextResponse.json(
-      { success: false, error: error.message || "Failed to send OTP" },
+      { success: false, error: "Failed to send OTP" },
       { status: 500 }
     );
   }

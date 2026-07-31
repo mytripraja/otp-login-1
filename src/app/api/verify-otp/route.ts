@@ -16,36 +16,28 @@ export async function POST(request: Request) {
     }
 
     const cleanPhone = phone.replace(/\D/g, "").slice(-10);
+    const expectedOtp = (global as any).otpStore[cleanPhone];
 
-    const stored = (global as any).otpStore[cleanPhone];
+    delete (global as any).otpStore[cleanPhone];
 
-    if (!stored) {
+    if (!expectedOtp) {
       return NextResponse.json(
-        { success: false, error: "No OTP requested for this number, or it expired." },
+        { success: false, error: "OTP expired or not requested." },
         { status: 400 }
       );
     }
 
-    if (Date.now() > stored.expiry) {
-      delete (global as any).otpStore[cleanPhone];
-      return NextResponse.json(
-        { success: false, error: "OTP has expired" },
-        { status: 400 }
-      );
-    }
-
-    if (stored.otp === otp) {
-      delete (global as any).otpStore[cleanPhone];
+    if (otp === expectedOtp) {
       return NextResponse.json({
         success: true,
         message: "OTP verified successfully",
       });
+    } else {
+      return NextResponse.json(
+        { success: false, error: "Invalid OTP" },
+        { status: 400 }
+      );
     }
-
-    return NextResponse.json(
-      { success: false, error: "Invalid OTP" },
-      { status: 400 }
-    );
   } catch (error: any) {
     console.error("[verify-otp Error]:", error.message || error);
     return NextResponse.json(
