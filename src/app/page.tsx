@@ -98,7 +98,7 @@ export default function Fast2SMSLogin() {
         <div className="bubble"></div>
       </div>
 
-      <div className="w-full max-w-md p-8 bg-white/10 backdrop-blur-xl border border-white/20 rounded-3xl shadow-2xl relative z-10 transition-all duration-500">
+      <div className="w-full max-w-md p-6 sm:p-8 bg-white/10 backdrop-blur-xl border border-white/20 rounded-3xl shadow-2xl relative z-10 transition-all duration-500 mx-4">
 
         <div className="flex justify-center space-x-2 mb-8">
           {[0, 1, 2].map((i) => (
@@ -116,8 +116,8 @@ export default function Fast2SMSLogin() {
             onSubmit={handleSendOtp}
             className="animate-bounce-in flex flex-col items-center"
           >
-            <h1 className="text-3xl font-bold mb-2 tracking-tight">
-              Deepu Siva Private Limited
+            <h1 className="text-2xl sm:text-3xl font-bold mb-2 tracking-tight text-center">
+              Rajadeepusooriya Pvt Ltd
             </h1>
             <p className="text-white/80 mb-8 text-center text-sm">
               Enter your registered mobile number to access the portal.
@@ -138,14 +138,14 @@ export default function Fast2SMSLogin() {
             </div>
 
             {error && (
-              <p className="text-red-300 mt-4 text-sm font-medium animate-pop">
+              <p className="text-red-300 mt-4 text-sm font-medium animate-pop bg-red-500/20 border border-red-400/40 rounded-lg px-4 py-3 text-center">
                 {error}
               </p>
             )}
 
             <button
               disabled={loading}
-              className="w-full mt-8 bg-white text-orange-500 font-bold py-4 rounded-xl shadow-lg hover:bg-gray-100 hover:scale-105 transition-all active:scale-95 disabled:opacity-50"
+              className="w-full mt-6 bg-white text-orange-500 font-bold py-4 rounded-xl shadow-lg hover:bg-gray-100 hover:scale-105 transition-all active:scale-95 disabled:opacity-50"
             >
               {loading ? "Sending..." : "Continue"}
             </button>
@@ -158,12 +158,14 @@ export default function Fast2SMSLogin() {
               error ? "animate-shake" : "animate-bounce-in"
             }`}
           >
-            <h1 className="text-3xl font-bold mb-2">Verify Identity</h1>
+            <h1 className="text-2xl sm:text-3xl font-bold mb-2 text-center">
+              Verify Identity
+            </h1>
             <p className="text-white/80 mb-8 text-sm">
               Code sent to +91 {phone}
             </p>
 
-            <div className="flex space-x-3 mb-6">
+            <div className="flex space-x-2 sm:space-x-3 mb-6">
               {otp.map((digit, idx) => (
                 <input
                   key={idx}
@@ -175,7 +177,7 @@ export default function Fast2SMSLogin() {
                   value={digit}
                   onChange={(e) => handleOtpChange(idx, e.target.value)}
                   onKeyDown={(e) => handleOtpKeyDown(idx, e)}
-                  className={`w-12 h-14 text-center text-2xl font-bold bg-white/10 border-2 rounded-xl focus:outline-none transition-all duration-300 transform focus:-translate-y-2
+                  className={`w-9 sm:w-12 h-11 sm:h-14 text-center text-xl sm:text-2xl font-bold bg-white/10 border-2 rounded-xl focus:outline-none transition-all duration-300 transform focus:-translate-y-2
                     ${digit ? "border-white animate-pop" : "border-white/30"}
                     ${
                       successAnim
@@ -193,13 +195,13 @@ export default function Fast2SMSLogin() {
             </div>
 
             {error && (
-              <div className="flex items-center text-red-200 font-semibold mb-4 drop-shadow-md">
+              <div className="flex items-center text-red-100 font-semibold mb-4 drop-shadow-md bg-red-500/25 border border-red-400/40 rounded-xl px-4 py-3 text-sm text-center justify-center">
                 <span className="mr-2 text-xl">✗</span> {error}
               </div>
             )}
 
             {successAnim && (
-              <div className="flex items-center text-green-300 font-bold mb-4 drop-shadow-md animate-pop">
+              <div className="flex items-center text-green-300 font-bold mb-4 drop-shadow-md animate-pop bg-green-500/25 border border-green-400/40 rounded-xl px-4 py-3 text-sm justify-center">
                 <span className="mr-2 text-xl">✓</span> OTP verified! Logging
                 in...
               </div>
@@ -216,7 +218,9 @@ export default function Fast2SMSLogin() {
 
         {step === 2 && (
           <div className="animate-bounce-in flex flex-col items-center w-full">
-            <h1 className="text-3xl font-bold mb-2">Welcome!</h1>
+            <h1 className="text-2xl sm:text-3xl font-bold mb-2 text-center">
+              Welcome!
+            </h1>
             <p className="text-white/80 mb-8 text-center text-sm">
               How was your login experience today?
             </p>
@@ -259,7 +263,9 @@ export default function Fast2SMSLogin() {
             <div className="w-24 h-24 bg-white rounded-full flex items-center justify-center mb-6 shadow-[0_0_30px_rgba(255,255,255,0.5)]">
               <span className="text-orange-500 text-5xl">🎉</span>
             </div>
-            <h1 className="text-3xl font-bold mb-4">Thank You!</h1>
+            <h1 className="text-2xl sm:text-3xl font-bold mb-4 text-center">
+              Thank You!
+            </h1>
             <p className="text-white/90 font-medium">
               {rating >= 4
                 ? "We are thrilled you had a great experience with our new portal."
